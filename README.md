@@ -13,10 +13,9 @@ Commands:
 
 ```text
 huram-device-auth device  <client-id>
-huram-device-auth poll    <client-id> <device-code>
 huram-device-auth refresh <client-id> <refresh-token>
 ```
 
-The JSON response is written to stdout. OAuth errors include GitHub's error
+The device command displays the authorization URL/code on stderr, polls internally in Go, and writes the final JSON response to stdout. OAuth errors include GitHub's error
 classification and description. No repository, organization, or business data
 is embedded in this module.
