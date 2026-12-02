@@ -32,16 +32,14 @@ type tokenResponse struct {
 
 func main() {
 	if len(os.Args) < 3 {
-		fatal("usage: huram-device-auth <device|poll|refresh> <client-id> [device-code|refresh-token]")
+		fatal("usage: huram-device-auth <device|refresh> <client-id> [refresh-token]")
 	}
 
 	var response tokenResponse
 	var err error
 	switch os.Args[1] {
 	case "device":
-		response, err = requestDeviceCode(os.Args[2])
-	case "poll":
-		response, err = poll(os.Args[2], os.Args[3:])
+		response, err = device(os.Args[2])
 	case "refresh":
 		response, err = refresh(os.Args[2], os.Args[3:])
 	default:
@@ -55,39 +53,39 @@ func main() {
 	}
 }
 
-func requestDeviceCode(clientID string) (tokenResponse, error) {
+func device(clientID string) (tokenResponse, error) {
 	form := url.Values{"client_id": {clientID}}
 	var out tokenResponse
 	if err := post(deviceURL, form, &out); err != nil {
 		return out, err
 	}
-	return out, validate(out, "device code")
-}
-
-func poll(clientID string, args []string) (tokenResponse, error) {
-	if len(args) != 1 {
-		return tokenResponse{}, errors.New("poll requires a device code")
+	if out.DeviceCode == "" || out.UserCode == "" || out.Verification == "" {
+		return out, errors.New("github returned an incomplete device-code response")
 	}
-	interval := 5 * time.Second
+	fmt.Fprintf(os.Stderr, "DEVICE AUTHORIZATION URL: %s\nDEVICE AUTHORIZATION CODE: %s\n", out.Verification, out.UserCode)
+	interval := time.Duration(out.Interval) * time.Second
+	if interval <= 0 {
+		interval = 5 * time.Second
+	}
 	for {
 		form := url.Values{
 			"client_id":   {clientID},
-			"device_code": {args[0]},
+			"device_code": {out.DeviceCode},
 			"grant_type":  {"urn:ietf:params:oauth:grant-type:device_code"},
 		}
-		var out tokenResponse
-		if err := post(tokenURL, form, &out); err != nil {
-			return out, err
+		var token tokenResponse
+		if err := post(tokenURL, form, &token); err != nil {
+			return token, err
 		}
-		if out.Error == "" {
-			return out, validate(out, "device token")
+		if token.Error == "" {
+			return token, validate(token, "device token")
 		}
-		switch out.Error {
+		switch token.Error {
 		case "authorization_pending":
 		case "slow_down":
 			interval += 5 * time.Second
 		default:
-			return out, oauthError(out)
+			return token, oauthError(token)
 		}
 		time.Sleep(interval)
 	}
